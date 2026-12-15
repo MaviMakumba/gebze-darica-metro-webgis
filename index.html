@@ -9,6 +9,8 @@
 <link rel="stylesheet" href="stil.css">
 </head>
 <body>
+<!-- "Bugün aktarmasız gidilemiyor" için taralı desen: renk tek başına anlam taşımasın -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><pattern id="tarama" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#e6e6e6"/><line x1="0" y1="0" x2="0" y2="6" stroke="#8a8a8a" stroke-width="1.8"/></pattern></defs></svg>
 <aside id="panel" aria-label="Harita paneli">
   <header class="baslik">
     <h1>Gebze–Darıca metrosu ve otobüs ağı</h1>
@@ -18,10 +20,23 @@
   <section class="bolum" aria-labelledby="g-baslik">
     <h2 id="g-baslik"><label for="gosterge">Haritada göster</label></h2>
     <select id="gosterge"></select>
+    <div id="gorunum" class="gorunum" role="group" aria-label="Senaryo görünümü" hidden>
+      <button type="button" data-g="kazanc" aria-pressed="true">Süre kazancı</button>
+      <button type="button" data-g="bugun" aria-pressed="false">Bugün</button>
+      <button type="button" data-g="metro" aria-pressed="false">Metroyla</button>
+    </div>
+    <button id="oynat" class="ana-dugme oynat" type="button" hidden>Bugünden metroya geçişi oynat</button>
     <p id="rozet" class="rozet"></p>
     <p id="aciklama" class="aciklama"></p>
     <div id="lejant" class="lejant" aria-live="polite"></div>
     <p id="ozet" class="ozet"></p>
+  </section>
+
+  <section class="bolum" aria-labelledby="q-baslik">
+    <h2 id="q-baslik">Bir noktanın metroya erişimi</h2>
+    <p class="not">Düğmeye basıp haritada bir yere tıklayın: en yakın istasyona yol ağı üzerinden yürüme süresi ve oradaki binaların otobüsle metroya bağlantısı.</p>
+    <button id="sorgu-dugme" class="ana-dugme" type="button" aria-pressed="false">Haritada nokta seç</button>
+    <div id="sorgu-sonuc" class="sorgu-sonuc" aria-live="polite" hidden></div>
   </section>
 
   <section class="bolum" aria-labelledby="h-baslik">
@@ -90,6 +105,7 @@
 <script src="veri/besleme_kume.js"></script>
 <script src="veri/besleyici_rota.js"></script>
 <script src="veri/senaryo.js"></script>
+<script src="veri/izgara.js"></script>
 <script src="uygulama.js"></script>
 </body>
 </html>

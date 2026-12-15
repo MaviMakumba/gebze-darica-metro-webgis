@@ -54,6 +54,26 @@
     };
   });
 
+  // Senaryoda "Bugün" / "Metroyla" görünümü: kapıdan kapıya ortalama süre (koyu = uzun)
+  const SURE_RENK = ["#f3a061", "#e87a2c", "#c9580c", "#953b06", "#5a2303"];
+  const SURE_SINIF = [[-1, 15, "15 dk'dan kısa"], [15, 30, "15 – 30 dk"], [30, 45, "30 – 45 dk"], [45, 60, "45 – 60 dk"], [60, 1e9, "60 dk ve üzeri"]];
+  const sureOnbellek = {};
+  function sureGosterge(s, tur) {
+    const k = s.id + tur;
+    if (!sureOnbellek[k]) sureOnbellek[k] = {
+      ad: s.ad, senaryo: s, tur, rozet: "otobus", bosEtiket: tur === "bugun" ? "Bugün aktarmasız gidilemiyor" : "Metroya da bağlanamıyor (yürüme ya da tek otobüsle)",
+      deger: (p) => (p[tur] || {})[s.id], birim: (v) => (v == null ? (tur === "bugun" ? "bugün aktarmasız gidilemiyor" : "metroya bağlanamıyor") : tr(v) + " dk"),
+      siniflar: SURE_SINIF, renk: SURE_RENK,
+      aciklama: tur === "bugun"
+        ? "Bugün: mahalleden hedefe kapıdan kapıya ortalama süre (yürüme ya da aktarmasız tek otobüs). Taralı mahallelerden bugün hedefe aktarmasız gidilemiyor."
+        : "Metroyla: yürüme ya da tek otobüs, ardından metro; hangisi kısaysa. Mahallenin tüm nüfusunun ortalaması: bugün aktarmasız gidemeyenler de dahil. Temkinli: metro 22 dk, 10 dk aralık.",
+      ozet: GOSTERGE["k" + s.id].ozet,
+    };
+    return sureOnbellek[k];
+  }
+  let gorunum = "kazanc";
+  const G = () => { const g = GOSTERGE[aktif]; return g.senaryo && gorunum !== "kazanc" ? sureGosterge(g.senaryo, gorunum) : g; };
+
   // ---- Harita ---------------------------------------------------------------------------------------
   const harita = L.map("harita", { zoomSnap: 0.25, minZoom: 10, maxZoom: 17, attributionControl: true });
   harita.attributionControl.setPrefix(false);
@@ -74,13 +94,13 @@
   let aktif = "yurume";
   let soluk = false;
   const sinifi = (g, v) => g.siniflar.findIndex(([a, b]) => v >= a && v < b);
-  const renkBul = (g, v) => g.renk[Math.max(0, sinifi(g, v))];
+  const renkBul = (g, v) => (v == null ? "url(#tarama)" : g.renk[Math.max(0, sinifi(g, v))]);
 
   const mahalle = L.geoJSON(V.mahalle, {
     pane: "mahalle",
     style: (f) => mahalleStil(f),
     onEachFeature: (f, l) => {
-      l.bindTooltip(() => `<b>${f.properties.ad}</b> (${f.properties.ilce}) · ${GOSTERGE[aktif].birim(GOSTERGE[aktif].deger(f.properties))}`,
+      l.bindTooltip(() => `<b>${f.properties.ad}</b> (${f.properties.ilce}) · ${G().birim(G().deger(f.properties))}`,
         { sticky: true, className: "ipucu", direction: "top", offset: [0, -8] });
       l.bindPopup(() => mahalleKart(f.properties), { maxWidth: 300 });
       l.on("mouseover", () => l.setStyle({ color: "#222", weight: 2.5 }));
@@ -88,7 +108,7 @@
     },
   }).addTo(harita);
   function mahalleStil(f) {
-    const g = GOSTERGE[aktif];
+    const g = G();
     return { fillColor: renkBul(g, g.deger(f.properties)), fillOpacity: soluk ? 0.35 : 0.92, color: "#ffffff", weight: 0.8 };
   }
 
@@ -97,7 +117,7 @@
   Object.entries(ilceMerkez).forEach(([ad, ll]) =>
     L.tooltip({ permanent: true, direction: "center", className: "ilce-etiket", pane: "etiket" }).setLatLng(ll).setContent(ad.toLocaleUpperCase("tr-TR")).addTo(harita));
 
-  L.geoJSON(V.metro_hat, {
+  const metroKatman = L.geoJSON(V.metro_hat, {
     pane: "metro", interactive: false,
     style: (f) => ({ color: "#2b2b2b", weight: 4.5, dashArray: f.properties.durum === "planlanan" ? "10 8" : null, lineCap: "round" }),
   }).addTo(harita);
@@ -212,10 +232,12 @@
   const tumunu = document.getElementById("tumunu");
   tumunu.addEventListener("click", () => { hepsi = !hepsi; tumunu.setAttribute("aria-expanded", hepsi); siralamaCiz(); });
   function siralamaCiz() {
-    const g = GOSTERGE[aktif];
-    const katmanlar = mahalle.getLayers().slice().sort((a, b) => g.deger(b.feature.properties) - g.deger(a.feature.properties));
+    const g = G();
+    const sv = (l) => { const v = g.deger(l.feature.properties); return v == null ? 1e9 : v; };
+    const katmanlar = mahalle.getLayers().slice().sort((a, b) => sv(b) - sv(a));
     const goster = hepsi ? katmanlar : katmanlar.slice(0, 10);
-    document.getElementById("sira-not").textContent = (aktif === "zayif" ? "En zayıf bağlı " : "En yüksek ") + (hepsi ? "63 mahalle" : "10 mahalle") + "; tıklayınca haritada açılır.";
+    const bas = g.tur ? "En uzun süren " : aktif === "zayif" ? "En zayıf bağlı " : "En yüksek ";
+    document.getElementById("sira-not").textContent = bas + (hepsi ? "63 mahalle" : "10 mahalle") + "; tıklayınca haritada açılır.";
     liste.innerHTML = "";
     goster.forEach((l) => {
       const p = l.feature.properties, li = document.createElement("li"), b = document.createElement("button");
@@ -229,16 +251,24 @@
     tumunu.textContent = hepsi ? "İlk 10'u göster" : "Tüm 63 mahalleyi göster";
   }
 
-  function gostergeSec(anahtar) {
+  function gostergeSec(anahtar, yeniGorunum) {
+    if (anahtar !== aktif) gorunum = "kazanc";
+    if (yeniGorunum) gorunum = yeniGorunum;
     aktif = anahtar;
     sec.value = anahtar;
     adresYaz();
-    const g = GOSTERGE[anahtar], r = ROZET[g.rozet];
+    const sen = GOSTERGE[anahtar].senaryo;
+    document.getElementById("gorunum").hidden = !sen;
+    document.getElementById("oynat").hidden = !sen;
+    document.querySelectorAll("#gorunum button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.g === gorunum));
+    const g = G(), r = ROZET[g.rozet];
     const rz = document.getElementById("rozet");
     rz.dataset.tur = r.tur; rz.innerHTML = r.metin;
     document.getElementById("aciklama").textContent = g.aciklama;
     document.getElementById("ozet").innerHTML = g.ozet;
-    document.getElementById("lejant").innerHTML = g.siniflar.map((s, i) => `<div><i style="background:${g.renk[i]}"></i>${s[2]}</div>`).join("");
+    document.getElementById("lejant").innerHTML = g.siniflar.map((s, i) => `<div><i style="background:${g.renk[i]}"></i>${s[2]}</div>`).join("")
+      + (g.bosEtiket ? `<div><i class="tarama"></i>${g.bosEtiket}</div>` : "");
+    durumYaz();
     mahalle.setStyle(mahalleStil);
     // Senaryoda hedef istasyon: haritada turuncu yıldız, şemada "hedef"
     if (hedefIsaret) { harita.removeLayer(hedefIsaret); hedefIsaret = null; }
@@ -276,24 +306,141 @@
     if (e.target.checked) { sokak.addTo(harita); harita.removeLayer(kara); } else { harita.removeLayer(sokak); kara.addTo(harita); }
   });
 
+  // ---- Noktayı sorgula: 100 m ızgara (sql/15), ağ üzerinden yürüme süresi + binaların bağlantısı ----------
+  const IZ = V.izgara, hucre = new Map();
+  IZ.h.forEach((r) => hucre.set(r[0] + "," + r[1], r));
+  const BAG = {
+    1: ["#1757ac", "Yürüyerek (15 dk içinde)"], 2: ["#6aabf1", "Sık otobüs (en çok 15 dk aralık)"],
+    3: ["#9a9a9a", "Orta sıklıkta otobüs (16–30 dk aralık)"], 4: ["#e8735f", "Seyrek otobüs (30 dk'dan seyrek)"],
+    5: ["#e8735f", "Durak var ama hat metroya gitmiyor"], 6: ["#9e1b2b", "5 dk içinde otobüs durağı yok"],
+  };
+  const istAd = {}; ist.forEach((p) => { istAd[p.sira] = p.ad; });
+  const sorguDugme = document.getElementById("sorgu-dugme"), sorguSonuc = document.getElementById("sorgu-sonuc");
+  let sorguModu = false, sorguIsaret = null, vurguluIst = null;
+  function sorguAc(acik) {
+    sorguModu = acik;
+    sorguDugme.setAttribute("aria-pressed", acik);
+    sorguDugme.textContent = acik ? "Seçimi bitir" : "Haritada nokta seç";
+    harita.getContainer().classList.toggle("harita-sorgu", acik);
+    harita.closePopup();
+    if (!acik && sorguIsaret) { harita.removeLayer(sorguIsaret); sorguIsaret = null; sorguSonuc.hidden = true; }
+    if (!acik && vurguluIst) { istasyonVurgu(vurguluIst, false); vurguluIst = null; }
+  }
+  sorguDugme.addEventListener("click", () => sorguAc(!sorguModu));
+  function sorgula(ll, mahalleAd) {
+    const r = hucre.get(Math.floor(ll.lng / IZ.di) + "," + Math.floor(ll.lat / IZ.dj));
+    if (sorguIsaret) harita.removeLayer(sorguIsaret);
+    sorguIsaret = L.circleMarker(ll, { pane: "hedef", radius: 7, color: "#fff", weight: 2.5, fillColor: "#a63f06", fillOpacity: 1 }).addTo(harita);
+    if (vurguluIst) istasyonVurgu(vurguluIst, false);
+    let html = mahalleAd ? `<p><b>${mahalleAd}</b></p>` : "";
+    if (!r) {
+      vurguluIst = null;
+      html += `<div class="buyuk">30 dk'dan uzak <small>yürüyerek</small></div>
+        <p>Bu noktadan hiçbir istasyona yol ağı üzerinden 30 dakikada yürünemiyor ya da yakında yürünebilir yol yok.</p>`;
+    } else {
+      const [, , dk, s, bag, sefer] = r;
+      vurguluIst = s; istasyonVurgu(s, true);
+      html += `<div class="buyuk">${dk} dk <small>yürüyerek → ${istAd[s]}</small></div>
+        <span class="etiket-esik ${dk <= 15 ? "icinde" : "disinda"}">${dk <= 15 ? "15 dakikalık etki alanının içinde" : "15 dakikalık etki alanının dışında"}</span>`;
+      if (bag) {
+        const b = BAG[bag];
+        html += `<div class="bag"><i style="background:${b[0]}"></i><span>Bu 100 m'lik alandaki binaların en iyi bağlantısı: <b>${b[1]}</b>${sefer && bag > 1 && bag < 5 ? ` (sabah 07–09 arası ${sefer} sefer)` : ""}</span></div>`;
+        if (bag === 1 && dk > 15) html += `<p class="not">Süre alanın ortasından ölçüldü; alandaki binaların bir kısmı 15 dakikanın içinde kalıyor.</p>`;
+      } else {
+        html += `<p class="not">Bu alanda konut binası yok; yalnızca yürüme süresi verildi.</p>`;
+      }
+    }
+    html += `<p class="not">Yöntem: OSM yaya ağı, 1,25 m/sn, istasyon girişine 100 m yaklaşım; süre 100 m'lik alanın ortasından.</p>`;
+    sorguSonuc.innerHTML = html; sorguSonuc.hidden = false;
+  }
+  harita.on("click", (e) => { if (sorguModu) sorgula(e.latlng, null); });
+  mahalle.eachLayer((l) => l.on("click", (e) => {
+    if (!sorguModu) return;
+    L.DomEvent.stopPropagation(e); harita.closePopup(); sorgula(e.latlng, l.feature.properties.ad + " (" + l.feature.properties.ilce + ")");
+  }));
+  mahalle.on("popupopen", () => { if (sorguModu) harita.closePopup(); });
+
   // Adres çubuğu durumu (#g=k1&k=otobus,kume): sunumda doğrudan görünüme bağlantı vermek için
   const KATMAN = { yurume: "k-yurume", otobus: "k-otobus", kume: "k-kume", sokak: "k-altlik" };
   function adresYaz() {
     const k = Object.entries(KATMAN).filter(([, id]) => document.getElementById(id).checked).map(([a]) => a);
-    history.replaceState(null, "", "#g=" + aktif + (k.length ? "&k=" + k.join(",") : ""));
+    history.replaceState(null, "", "#g=" + aktif + (GOSTERGE[aktif].senaryo && gorunum !== "kazanc" ? "&v=" + gorunum : "") + (k.length ? "&k=" + k.join(",") : ""));
   }
   function adresOku() {
     const q = new URLSearchParams(location.hash.slice(1));
     (q.get("k") || "").split(",").filter((a) => KATMAN[a]).forEach((a) => {
       const kutu = document.getElementById(KATMAN[a]); kutu.checked = true; kutu.dispatchEvent(new Event("change"));
     });
+    if (["bugun", "metro"].includes(q.get("v"))) gorunumBaslangic = q.get("v");
     return GOSTERGE[q.get("g")] ? q.get("g") : "yurume";
+  }
+
+  // Görünüm düğmeleri ve oynatma
+  document.querySelectorAll("#gorunum button").forEach((b) => b.addEventListener("click", () => gostergeSec(aktif, b.dataset.g)));
+  const azHareket = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const oynat = document.getElementById("oynat");
+  oynat.addEventListener("click", () => {
+    oynat.disabled = true;
+    gostergeSec(aktif, "bugun");
+    setTimeout(() => { gostergeSec(aktif, "metro"); oynat.disabled = false; }, azHareket ? 0 : 1800);
+  });
+
+  // Durum kartı (harita sağ üst): göstergenin ana sayısı
+  const DurumKart = L.Control.extend({ options: { position: "topright" },
+    onAdd() { const d = L.DomUtil.create("div", "durum-kart"); d.setAttribute("aria-live", "polite"); L.DomEvent.disableClickPropagation(d); return d; } });
+  const durumKart = new DurumKart().addTo(harita).getContainer();
+  function durumYaz() {
+    const g = GOSTERGE[aktif], s = g.senaryo;
+    let ust, sayi, alt, tur = gorunum;
+    if (!s) {
+      tur = "";
+    } else if (gorunum === "kazanc") { ust = s.ad; sayi = `${tr(s.bugun)} → ${tr(s.metro)} dk`; alt = "nüfus ağırlıklı ortalama, bugün → metroyla"; }
+    else if (gorunum === "bugun") { ust = s.ad; sayi = `${tr(s.bugun)} dk`; alt = "bugün, kapıdan kapıya ortalama"; }
+    else { ust = s.ad; sayi = `${tr(s.metro)} dk`; alt = `metroyla; bugün gidebilenler için ${tr(s.bugun - s.metro)} dk daha kısa`; }
+    if (!s) {
+      const d = { yurume: ["Yalnızca yürüme", "313 bin kişi", "istasyona 15 dakikada yürüyebilir (%38,5)"],
+        zayif: ["Otobüs → metro", "%9,8", "nüfus metroya zayıf bağlı; %87'si yürüyerek ya da sık otobüsle bağlanıyor"],
+        endeks: ["Etki endeksi", "8 mahalle", "66 ağırlığın çoğunda ilk 10'da"] }[aktif];
+      [ust, sayi, alt] = d;
+    }
+    durumKart.dataset.tur = tur;
+    durumKart.innerHTML = `<div class="ust">${ust}</div><div class="sayi">${sayi}</div><div class="alt">${alt}</div>`;
+  }
+
+  // Tam ekran (sınıfta projektör için)
+  if (document.documentElement.requestFullscreen) {
+    const TamEkran = L.Control.extend({ options: { position: "topleft" }, onAdd() {
+      const d = L.DomUtil.create("div", "leaflet-bar tam-ekran");
+      d.innerHTML = '<a href="#" role="button" title="Tam ekran" aria-label="Tam ekran"><svg width="16" height="16" viewBox="0 0 24 24" style="vertical-align:-3px" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="#333" stroke-width="2.4" stroke-linecap="round"/></svg></a>';
+      d.firstChild.addEventListener("click", (e) => { e.preventDefault();
+        document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); });
+      return d; } });
+    new TamEkran().addTo(harita);
+  }
+
+  // Açılış: hat belirir, istasyonlar Darıca Sahil'den OSB'ye sırayla halka dalgasıyla yanar
+  function acilis() {
+    if (azHareket) return;
+    metroKatman.eachLayer((l) => { const p = l._path; p.style.opacity = 0; p.style.transition = "opacity 0.9s ease"; });
+    ist.forEach((p) => { const l = istasyonlar[p.sira]; l._path.style.opacity = 0; const t = l.getTooltip().getElement(); if (t) t.style.opacity = 0; });
+    requestAnimationFrame(() => metroKatman.eachLayer((l) => { l._path.style.opacity = 1; }));
+    ist.forEach((p, i) => setTimeout(() => {
+      const l = istasyonlar[p.sira], t = l.getTooltip().getElement();
+      l._path.style.transition = "opacity .35s ease"; l._path.style.opacity = 1;
+      if (t) { t.style.transition = "opacity .35s ease"; t.style.opacity = 1; }
+      const d = L.marker(l.getLatLng(), { pane: "hedef", interactive: false, keyboard: false,
+        icon: L.divIcon({ className: "", html: '<div class="dalga"></div>', iconSize: [28, 28], iconAnchor: [14, 14] }) }).addTo(harita);
+      setTimeout(() => harita.removeLayer(d), 1200);
+    }, 700 + i * 160));
   }
 
   // Başlangıç: metro koridoru
   const koridor = L.latLngBounds(Object.values(istasyonlar).map((l) => l.getLatLng())).pad(0.18);
-  harita.fitBounds(koridor);
+  harita.fitBounds(koridor, { paddingTopRight: [240, 70] });   // sağ üstteki durum kartı OSB'yi örtmesin
   L.control.scale({ imperial: false, position: "bottomleft" }).addTo(harita);
-  gostergeSec(adresOku());
+  let gorunumBaslangic = null;
+  const ilkGosterge = adresOku();
+  gostergeSec(ilkGosterge, gorunumBaslangic);
   etiketGoster();
+  acilis();
 })();
