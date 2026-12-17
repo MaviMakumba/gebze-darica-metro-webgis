@@ -44,13 +44,15 @@
       ozet: "Kırsal mahalleler her ağırlıkta en altta; Gebze merkez–Yenikent ve Darıca sahil mahalleleri çoğu ağırlıkta ilk 10'da.",
     },
   };
+  const OSB_SIRA = 11;   // OSB hedefli senaryolar: servis notu (15.12 kararı)
   V.senaryo.forEach((s) => {
     GOSTERGE["k" + s.id] = {
       ad: s.ad, senaryo: s, rozet: "otobus", deger: (p) => p.kazanc[s.id], birim: (v) => tr(v, 1) + " dk",
       siniflar: [[-1e9, 2, "2 dk'dan az"], [2, 5, "2 – 5 dk"], [5, 10, "5 – 10 dk"], [10, 20, "10 – 20 dk"], [20, 1e9, "20 dk ve üzeri"]],
       renk: MAVI5,
       aciklama: `Bu yolculukta (${gunAd[s.gun] || s.gun} ${saat(s.bas)}–${saat(s.bit)}) metronun kapıdan kapıya süreyi mahalle ortalamasında kaç dakika kısalttığı. Bugün: yürüme ya da aktarmasız tek otobüs. Metroyla: yürüme ya da tek otobüs, ardından metro. Otobüs + otobüs aktarması hesapta yok. Temkinli: metro 22 dk, 10 dk aralık.`,
-      ozet: `Nüfus ağırlıklı ortalama: bugün <b>${tr(s.bugun)} dk</b> → metroyla <b>${tr(s.metro)} dk</b>. Bugün aktarmasız gidemeyen ${bin(s.aktarmasiz_gidemeyen)} kişi ortalamaya katılmadı.`,
+      ozet: `Nüfus ağırlıklı ortalama: bugün <b>${tr(s.bugun)} dk</b> → metroyla <b>${tr(s.metro)} dk</b>. Bugün aktarmasız gidemeyen ${bin(s.aktarmasiz_gidemeyen)} kişi ortalamaya katılmadı.`
+        + (s.hedef === OSB_SIRA ? `<br><b>Not:</b> OSB'ye gidenlerin çoğu personel servisi ya da otomobil kullanıyor (Kocaeli SKUP). Bu süre, servisi olmayan ve toplu taşımayla giden biri için; asıl öneri servislerin metro istasyonlarına bağlanması.` : ""),
     };
   });
 
@@ -394,7 +396,7 @@
     let ust, sayi, alt, tur = gorunum;
     if (!s) {
       tur = "";
-    } else if (gorunum === "kazanc") { ust = s.ad; sayi = `${tr(s.bugun)} → ${tr(s.metro)} dk`; alt = "nüfus ağırlıklı ortalama, bugün → metroyla"; }
+    } else if (gorunum === "kazanc") { ust = s.ad; sayi = `${tr(s.bugun)} → ${tr(s.metro)} dk`; alt = s.hedef === OSB_SIRA ? "toplu taşımayla gidenler için; çoğunluk servisle gidiyor" : "nüfus ağırlıklı ortalama, bugün → metroyla"; }
     else if (gorunum === "bugun") { ust = s.ad; sayi = `${tr(s.bugun)} dk`; alt = "bugün, kapıdan kapıya ortalama"; }
     else { ust = s.ad; sayi = `${tr(s.metro)} dk`; alt = `metroyla; bugün gidebilenler için ${tr(s.bugun - s.metro)} dk daha kısa`; }
     if (!s) {
